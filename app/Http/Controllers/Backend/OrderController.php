@@ -212,6 +212,8 @@ class OrderController extends Controller
                 if (Helper::hasRight('order.edit')) {
                     $btn = $btn . '<a href="" data-id="' . $rowId . '" class="status_change_btn btn btn-sm btn-warning text-light mx-1"><i class="fa-solid fa-truck"></i></a>';
                     $btn = $btn . '<a href="" data-id="' . $rowId . '" class="edit_btn btn btn-sm btn-primary mx-1"><i class="fa-solid fa-pencil"></i></a>';
+                    // Direct PDF download — no invoice page needed
+                    $btn = $btn . '<a href="' . route('admin.order.invoice.pdf', $rowId) . '" class="btn btn-sm btn-dark text-light mx-1" title="Download Invoice PDF"><i class="fa-solid fa-download"></i></a>';
                 }
                 if (Helper::hasRight('order.delete')) {
                     $btn = $btn . '<a class="delete_btn btn btn-sm btn-danger" data-id="' . $rowId . '" href=""><i class="fa fa-trash" aria-hidden="true"></i></a>';

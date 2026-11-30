@@ -117,6 +117,28 @@
             </form>
         </div>
     </div>
+    <style>
+        /* Action-column visibility toggle — vertically aligned with the buttons.
+           Neutralizes Bootstrap's .form-check float/negative-margin layout. */
+        #dataTable .visibility-toggle-wrap {
+            display: inline-block;
+            margin-right: 8px;
+            vertical-align: middle;
+        }
+
+        #dataTable .visibility-toggle-wrap .form-check-input {
+            float: none;
+            margin: 0;
+            width: 2em;
+            vertical-align: middle;
+            cursor: pointer;
+        }
+
+        #dataTable td .btn {
+            vertical-align: middle;
+        }
+    </style>
+
     @include('backend.pages.product.modal')
     @push('footer')
         <script type="text/javascript">
@@ -410,6 +432,53 @@
                     })
                 }
             })
+
+            // ===== One-click visibility toggle (no form submit) =====
+            $(document).on('change', '.visibility-toggle', function() {
+                let toggle = $(this);
+                let id = toggle.attr('data-id');
+                let newStatus = toggle.is(':checked') ? 1 : 0;
+
+                $.ajax({
+                    url: "{{ url('admin/product/status') }}/" + id + "/" + newStatus,
+                    type: "GET",
+                    dataType: "json",
+                    success: function(data) {
+                        if (data.type == 'success') {
+                            // Update the status badge in the same row instantly
+                            let badge = (data.status == 1)
+                                ? '<span class="badge bg-primary w-80">Active</span>'
+                                : '<span class="badge bg-danger w-80">Inactive</span>';
+                            toggle.closest('tr').find('td:nth-child(9)').html(badge);
+
+                            $.toast({
+                                heading: data.status == 1 ? 'Visible' : 'Hidden',
+                                text: data.message,
+                                position: 'top-center',
+                                icon: data.status == 1 ? 'success' : 'warning'
+                            });
+                        } else {
+                            // revert on failure
+                            toggle.prop('checked', !newStatus);
+                            $.toast({
+                                heading: 'Error',
+                                text: data.message || 'Could not update visibility.',
+                                position: 'top-center',
+                                icon: 'error'
+                            });
+                        }
+                    },
+                    error: function() {
+                        toggle.prop('checked', !newStatus);
+                        $.toast({
+                            heading: 'Error',
+                            text: 'Something went wrong. Please try again.',
+                            position: 'top-center',
+                            icon: 'error'
+                        });
+                    }
+                });
+            });
 
             $(document).on('click', '.edit_btn', function(e) {
                 e.preventDefault();
@@ -868,3 +937,4 @@
         </script>
     @endpush
 @endsection
+

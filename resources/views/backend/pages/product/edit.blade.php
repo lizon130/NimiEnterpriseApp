@@ -61,13 +61,7 @@
                                 value="{{ $product->price }}">
                         </div>
 
-                        <div class="col-lg-3">
-                            <label for="status" class="mt-1">Visibility</label>
-                            <div class="form-check form-switch">
-                                <input class="form-check-input" type="checkbox"
-                                    @if ($product->status == 1) checked @endif name="status" id="status">
-                            </div>
-                        </div>
+                        {{-- Visibility is now a one-click toggle in the product list --}}
 
                         <div class="col-lg-3">
                             <label for="features" class="mt-1">Show On Home</label>

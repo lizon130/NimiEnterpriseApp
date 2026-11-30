@@ -110,6 +110,11 @@ class ProductController extends Controller
             ->addColumn('action', function ($row) {
                 $btn = '';
                 if (Helper::hasRight('product.edit')) {
+                    // One-click visibility toggle (saves instantly, no form submit)
+                    $checked = ($row->status == 1) ? ' checked' : '';
+                    $btn = $btn . '<span class="form-switch visibility-toggle-wrap">'
+                        . '<input class="form-check-input visibility-toggle" type="checkbox" role="switch" '
+                        . 'data-id="' . $row->id . '" title="Visibility"' . $checked . '></span>';
                     $btn = $btn . '<a href="" data-id="' . $row->id . '" class="edit_btn btn btn-sm btn-primary "><i class="fa-solid fa-pencil"></i></a>';
                 }
                 if (Helper::hasRight('product.custom-option')) {
@@ -335,7 +340,8 @@ class ProductController extends Controller
         $product->price  = $request->price;
         $product->discount_type  = $request->discount_type;
         $product->discount  = $request->discount;
-        $product->status = ($request->status) ? 1 : 0;
+        // Visibility is intentionally NOT touched on edit — it is managed
+        // with the one-click toggle in the product list.
         $product->features = ($request->features) ? 1 : 0;
         $product->show_price = ($request->show_price) ? 1 : 0;
         $product->show_price_to_partner = ($request->show_price_to_partner) ? 1 : 0;
@@ -390,6 +396,32 @@ class ProductController extends Controller
                 'message' => 'Product updated successfully.',
             ]);
         }
+    }
+
+    /**
+     * Instantly toggle product visibility (used by the switch in the product list).
+     * Route: GET admin/product/status/{id}/{status}
+     */
+    public function status($id, $status)
+    {
+        $product = Product::find($id);
+        if (!$product) {
+            return response()->json([
+                'type' => 'error',
+                'message' => 'Product not found.',
+            ]);
+        }
+
+        $product->status = ($status == 1) ? 1 : 0;
+        $product->save();
+
+        return response()->json([
+            'type' => 'success',
+            'status' => $product->status,
+            'message' => ($product->status == 1)
+                ? 'Product is now visible to customers.'
+                : 'Product is hidden from customers.',
+        ]);
     }
 
     public function delete($id)
