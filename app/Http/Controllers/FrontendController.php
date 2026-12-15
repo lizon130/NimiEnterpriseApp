@@ -943,12 +943,85 @@ class FrontendController extends Controller
         $custom_fields = CustomField::where('status', 1)->get();
         return view('frontend.pages.part-details', compact('part', 'custom_fields'));
     }
+    /**
+     * Build cart items from the session cart, keeping only products that are
+     * still visible (status = 1). Hidden products are silently dropped from
+     * the session cart so a customer can never order a product that was
+     * deactivated AFTER it was added to the cart.
+     */
+    private function getActiveCartItems(Request $request)
+    {
+        $cartlist = $request->session()->get('cartlist', []);
+
+        if (empty($cartlist)) {
+            return [];
+        }
+
+        $productIds = array_keys($cartlist);
+
+        $products = Product::whereIn('id', $productIds)->where('status', 1)->get();
+        $parts = ProductPart::whereIn('id', $productIds)
+            ->where(function ($q) {
+                // standalone parts stay visible; part of a hidden product is dropped
+                $q->whereNull('product_id')
+                    ->orWhereHas('product', function ($pq) {
+                        $pq->where('status', 1);
+                    });
+            })
+            ->get();
+        $mergedArray = $products->concat($parts);
+
+        $cartlistItems = [];
+        foreach ($mergedArray as $product) {
+            $productId = $product->id;
+            if (isset($cartlist[$productId]) && is_array($cartlist[$productId])) {
+                $cartlistItems[] = [
+                    'product' => $product,
+                    'quantity' => $cartlist[$productId]['quantity'],
+                    'type' => $cartlist[$productId]['type'],
+                ];
+            }
+        }
+
+        // A hidden product was in the cart — remove it from the session too
+        if (count($cartlistItems) < count($cartlist)) {
+            $validIds = array_map(function ($item) {
+                return $item['product']->id;
+            }, $cartlistItems);
+            $request->session()->put('cartlist', array_intersect_key($cartlist, array_flip($validIds)));
+        }
+
+        return $cartlistItems;
+    }
+
     public function AddToCart($type, $id, Request $request)
     {
         $productId = $id;
         $quantity = (int) $request->input('quantity', 1);
         $quantity = max(1, min($quantity, 99));
         $isAjax = $request->ajax() || $request->wantsJson() || $request->expectsJson();
+
+        // Only allow adding products that are currently visible
+        $visible = ($type === 'part')
+            ? ProductPart::where('id', $id)
+            ->where(function ($q) {
+                $q->whereNull('product_id')
+                    ->orWhereHas('product', function ($pq) {
+                        $pq->where('status', 1);
+                    });
+            })
+            ->exists()
+            : Product::where('id', $id)->where('status', 1)->exists();
+
+        if (!$visible) {
+            if ($isAjax) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'This product is currently unavailable.',
+                ]);
+            }
+            return redirect()->route('cart')->with('error', 'This product is currently unavailable!');
+        }
 
         $cartlist = $request->session()->get('cartlist', []);
 
@@ -1055,28 +1128,8 @@ class FrontendController extends Controller
     {
         App::setLocale(Session::get('language'));
 
-        $cartlist = $request->session()->get('cartlist', []);
-
-        $productIds = array_keys($cartlist);
-
-        // Retrieve the product models based on the cartlist product IDs
-        $products = Product::whereIn('id', $productIds)->get();
-        $parts = ProductPart::whereIn('id', $productIds)->get();
-        $mergedArray = $products->concat($parts);
-        // Combine the product models with their respective quantities and types
-        $cartlistItems = [];
-        foreach ($mergedArray as $product) {
-            $productId = $product->id;
-            if (isset($cartlist[$productId]) && is_array($cartlist[$productId])) {
-                $quantity = $cartlist[$productId]['quantity'];
-                $type = $cartlist[$productId]['type'];
-                $cartlistItems[] = [
-                    'product' => $product,
-                    'quantity' => $quantity,
-                    'type' => $type,
-                ];
-            }
-        }
+        // Only visible products; hidden ones are dropped from the session cart
+        $cartlistItems = $this->getActiveCartItems($request);
 
         $carts = $cartlistItems;
         // return $carts;
@@ -1100,25 +1153,11 @@ class FrontendController extends Controller
             return redirect()->route('login')->withErrors(['msg' => 'You need to login first']);
         }
 
-        $cartlist = $request->session()->get('cartlist', []);
-        $productIds = array_keys($cartlist);
-        // Retrieve the product models based on the cartlist product IDs
-        $products = Product::whereIn('id', $productIds)->get();
-        $parts = ProductPart::whereIn('id', $productIds)->get();
-        $mergedArray = $products->concat($parts);
-        // Combine the product models with their respective quantities and types
-        $cartlistItems = [];
-        foreach ($mergedArray as $product) {
-            $productId = $product->id;
-            if (isset($cartlist[$productId]) && is_array($cartlist[$productId])) {
-                $quantity = $cartlist[$productId]['quantity'];
-                $type = $cartlist[$productId]['type'];
-                $cartlistItems[] = [
-                    'product' => $product,
-                    'quantity' => $quantity,
-                    'type' => $type,
-                ];
-            }
+        // Only visible products may be ordered; hidden ones are dropped from the cart
+        $cartlistItems = $this->getActiveCartItems($request);
+
+        if (empty($cartlistItems)) {
+            return redirect()->route('cart')->with('error', 'The products in your cart are no longer available.');
         }
 
         $total_price = 0;
@@ -1195,26 +1234,14 @@ class FrontendController extends Controller
     public function PlaceOrder(Request $request)
     {
 
-        // get cart
-        $cartlist = $request->session()->get('cartlist', []);
-        $productIds = array_keys($cartlist);
-        // Retrieve the product models based on the cartlist product IDs
-        $products = Product::whereIn('id', $productIds)->get();
-        $parts = ProductPart::whereIn('id', $productIds)->get();
-        $mergedArray = $products->concat($parts);
-        // Combine the product models with their respective quantities and types
-        $cartlistItems = [];
-        foreach ($mergedArray as $product) {
-            $productId = $product->id;
-            if (isset($cartlist[$productId]) && is_array($cartlist[$productId])) {
-                $quantity = $cartlist[$productId]['quantity'];
-                $type = $cartlist[$productId]['type'];
-                $cartlistItems[] = [
-                    'product' => $product,
-                    'quantity' => $quantity,
-                    'type' => $type,
-                ];
-            }
+        // Only visible products may be ordered; hidden ones are dropped from the cart
+        $cartlistItems = $this->getActiveCartItems($request);
+
+        if (empty($cartlistItems)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'The products in your cart are no longer available.',
+            ]);
         }
 
         $total_price = 0;
@@ -1379,8 +1406,15 @@ class FrontendController extends Controller
             $note = $responseValues['COMMENT1'] ?? '';
 
             $savedOrder = DB::transaction(function () use (
-                $hppOrderId, $cartlistItems, $total_price, $billing_information,
-                $note, $responseCode, $variable, $authorizedAmount, $responseJson
+                $hppOrderId,
+                $cartlistItems,
+                $total_price,
+                $billing_information,
+                $note,
+                $responseCode,
+                $variable,
+                $authorizedAmount,
+                $responseJson
             ) {
                 $order = new Order();
                 $order->id = $hppOrderId;

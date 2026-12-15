@@ -74,7 +74,11 @@ class OrderController extends Controller
             // Save the order details
             foreach ($data['products'] as $cart) {
                 if (!empty($cart['id'])) {
-                    $product = Product::where('slug', $cart['id'])->first();
+                    // Hidden (status 0) products can never be ordered
+                    $product = Product::where('slug', $cart['id'])->where('status', 1)->first();
+                    if (!$product) {
+                        continue;
+                    }
                     $orderDetail = new OrderDetail();
                     $orderDetail->order_id = $order->id;
                     $orderDetail->product_id = $product->id;
@@ -103,7 +107,8 @@ class OrderController extends Controller
     }
 
 
-    public function orderPaymentStatus(Request $request){
+    public function orderPaymentStatus(Request $request)
+    {
         $data = $request->json()->all();
         $order = Order::where('transaction_id', $data['transaction_id'])->first();
         $order->payment_status = $data['status'];
@@ -115,7 +120,8 @@ class OrderController extends Controller
         ]);
     }
 
-    public function getOrderDetails($transaction_id){
+    public function getOrderDetails($transaction_id)
+    {
         $order = Order::where('transaction_id', $transaction_id)->with('company', 'details', 'details.product')->first();
         return response()->json([
             'success' => true,
