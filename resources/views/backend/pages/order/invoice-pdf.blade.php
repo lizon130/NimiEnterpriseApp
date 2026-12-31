@@ -483,14 +483,21 @@
                         $storedType = $item->discount_type ?? '';
                         $hasStoredDiscount = $storedValue > 0 && in_array($storedType, ['percent', 'amount']);
 
-                        // Legacy rows: unit_price was saved as discounted rate while discount was recorded separately.
-                        $isLegacyNet = $hasStoredDiscount && abs($gross - (float) ($item->subtotal ?? 0)) < 0.01;
+                        /*
+                         * Legacy rows: unit_price was saved as the DISCOUNTED rate (rounded to 2
+                         * decimals in the DB) while subtotal was computed from the full-precision
+                         * rate — so gross can differ from subtotal by up to ~0.005 per unit.
+                         * Compare with a per-quantity tolerance instead of a flat 0.01.
+                         */
+                        $legacyTolerance = ($qty * 0.005) + 0.001;
+                        $isLegacyNet = $hasStoredDiscount && abs($gross - (float) ($item->subtotal ?? 0)) <= $legacyTolerance;
 
                         if ($isLegacyNet) {
+                            // Rebuild the original MRP, rounded back to 2 decimals
                             $mrpUnit =
                                 $storedType == 'percent'
-                                    ? (float) ($item->unit_price ?? 0) / max(1 - $storedValue / 100, 0.0001)
-                                    : (float) ($item->unit_price ?? 0) + $storedValue;
+                                    ? round((float) ($item->unit_price ?? 0) / max(1 - $storedValue / 100, 0.0001), 2)
+                                    : round((float) ($item->unit_price ?? 0) + $storedValue, 2);
                         } else {
                             $mrpUnit = (float) ($item->unit_price ?? 0);
                         }

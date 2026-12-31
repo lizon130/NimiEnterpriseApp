@@ -421,6 +421,13 @@
                 }
             }
 
+            /*
+             * Discount labels: show decimals only when they exist
+             * (21.5 => "21.5", 21.25 => "21.25", 22 => "22")
+             */
+            $discountLabel = rtrim(rtrim(number_format($discount, 2, '.', ''), '0'), '.');
+            $effectivePercentLabel = rtrim(rtrim(number_format($effectiveDiscountPercent, 2, '.', ''), '0'), '.');
+
             $featureProductAttributes = $product->relationLoaded('attributes')
                 ? $product->attributes
                 : $product->attributes()->get();
@@ -452,9 +459,9 @@
                         @if ($discount > 0)
                             <span class="pc-badge">
                                 @if (in_array($discountType, ['amount', 'fixed', 'flat'], true))
-                                    -৳{{ number_format($discount, 0) }}
+                                    -৳{{ $discountLabel }}
                                 @else
-                                    {{ number_format($discount, 0) }}% OFF
+                                    {{ $discountLabel }}% OFF
                                 @endif
                             </span>
                         @endif
@@ -506,7 +513,7 @@
                                     </span>
 
                                     <span class="pc-discount-note">
-                                        Save {{ number_format($effectiveDiscountPercent, 0) }}%
+                                        Save {{ $effectivePercentLabel }}%
                                     </span>
                                 @endif
                             </div>

@@ -1213,8 +1213,23 @@ class FrontendController extends Controller
                         $order_detail->unit_price = Helper::partPriceFaterOffer($item['product']['id']);
                     }
 
-                    $order_detail->discount_type = $item['product']['discount_type'] ?? '';
-                    $order_detail->discount = $item['product']['discount'];
+                    /*
+                     * Store the discount that was ACTUALLY applied to the unit price.
+                     * priceAfterOffer() prioritizes partner-product discount, then the
+                     * company (partner) discount, and only then the product's own
+                     * discount — so we must store the effective offer (productOffer
+                     * follows the same priority), not just the product's own discount.
+                     * The invoice rebuilds MRP from unit_price + this discount.
+                     */
+                    $offer = ($item['type'] == 'product')
+                        ? Helper::productOffer($item['product']['id'], Auth::user()->id)
+                        : [
+                            'discount' => $item['product']['discount'] ?? 0,
+                            'type' => $item['product']['discount_type'] ?? '',
+                        ];
+                    $order_detail->discount_type = $offer['type'] ?? '';
+                    $order_detail->discount = $offer['discount'] ?? 0;
+
                     if ($item['type'] == 'product') {
                         $order_detail->subtotal = $item['quantity'] * (Helper::priceAfterOffer($item['product']['id']));
                     } else {
@@ -1442,8 +1457,16 @@ class FrontendController extends Controller
                         $order_detail->unit_price = Helper::partPriceFaterOffer($item['product']['id']);
                     }
 
-                    $order_detail->discount_type = $item['product']['discount_type'] ?? '';
-                    $order_detail->discount = $item['product']['discount'];
+                    // Store the discount actually applied (partner/company/product priority) — see cashonOrder
+                    $offer = ($item['type'] == 'product')
+                        ? Helper::productOffer($item['product']['id'], Auth::user()->id)
+                        : [
+                            'discount' => $item['product']['discount'] ?? 0,
+                            'type' => $item['product']['discount_type'] ?? '',
+                        ];
+                    $order_detail->discount_type = $offer['type'] ?? '';
+                    $order_detail->discount = $offer['discount'] ?? 0;
+
                     if ($item['type'] == 'product') {
                         $order_detail->subtotal = $item['quantity'] * (Helper::priceAfterOffer($item['product']['id']));
                     } else {
